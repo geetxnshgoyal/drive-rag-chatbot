@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Ask your Drive</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#ffffff, #141d2b);
+    --panel: light-dark(#e8eff6, #1c2939);
+    --ink: light-dark(#17263c, #e6edf6);
+    --quiet: light-dark(#4d5d74, #a9b8cb);
+    --line: light-dark(#b9c7d8, #3b4c64);
+    --action: light-dark(#17509e, #8dbbff);
+    --marker: light-dark(#ffe04d, #6b5700);
+    --problem: light-dark(#9c2b10, #ffb199);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100dvh; display: grid; grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr);
+    font: 1rem/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--page);
+  }
+  h1, h2, h3, p, ul { margin: 0; }
+  ul { padding: 0; list-style: none; }
+  a { color: inherit; text-underline-offset: .2em; text-decoration-color: var(--line); overflow-wrap: anywhere; }
+  a:hover { text-decoration-color: currentColor; }
+  :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+  button { font: inherit; font-weight: 600; padding: .5rem 1rem; border: 0; border-radius: .3rem; background: var(--action); color: var(--page); cursor: pointer; }
+  button:disabled { opacity: .55; cursor: progress; }
+  .quiet { color: var(--quiet); font-size: .875rem; }
+  .problem { color: var(--problem); }
+
+  .drive { background: var(--panel); padding: 1.25rem; overflow-y: auto; }
+  .drive header, #pick div { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .drive h2 { font-size: 1.25rem; }
+  .drive h3 { font-size: 1rem; margin-top: 1.1rem; }
+  .drive li { padding: .15rem 0 .15rem .9rem; }
+  #name { font-weight: 600; }
+  summary { cursor: pointer; width: fit-content; margin-top: .4rem; color: var(--action); font-size: .875rem; }
+  #pick { display: grid; gap: .75rem; padding: .75rem 0; border-bottom: 1px solid var(--line); font-size: .875rem; }
+  #account { overflow-wrap: anywhere; user-select: all; }
+  #news { margin-top: .75rem; white-space: pre-line; overflow-wrap: anywhere; }
+
+  main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+  #log, #ask { padding: 1.25rem clamp(1rem, 5vw, 4rem); }
+  #log { overflow-y: auto; }
+  #log > * { max-width: 46rem; }
+  h1 { font-size: 1.75rem; line-height: 1.2; margin-bottom: .4rem; }
+  article { margin-top: 1.75rem; }
+  article h3 { font-size: 1.125rem; }
+  .answer { white-space: pre-line; margin: .35rem 0 .5rem; }
+  #ask { border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, auto) auto; gap: .75rem; align-items: end; }
+  label { display: grid; gap: .25rem; font-size: .875rem; }
+  input, select { font: inherit; font-size: 1rem; width: 100%; padding: .5rem .6rem; border: 1px solid var(--quiet); border-radius: .3rem; background: var(--page); color: inherit; }
+
+  /* The files an answer came from are marked like with a highlighter, in the answer and in the folder list. */
+  .marked { background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 / 100% 100%; box-decoration-break: clone; padding: .1em .25em; animation: draw .5s ease-out; }
+  @keyframes draw { from { background-size: 0 100%; } }
+  @media (prefers-reduced-motion: reduce) { .marked { animation: none; } }
+
+  @media (max-width: 48rem) {
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 36dvh) minmax(0, 1fr); }
+    #ask { grid-template-columns: minmax(0, 1fr) auto; }
+    #ask label:first-child { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<section class="drive" aria-labelledby="drive-title">
+  <header>
+    <h2 id="drive-title">Drive folder</h2>
+    <button id="sync" type="button">Sync now</button>
+  </header>
+  <a id="name" target="_blank" rel="noopener"></a>
+  <details id="change">
+    <summary>Change folder</summary>
+    <form id="pick">
+      <p>1. In Drive, share the folder as Viewer with <b id="account">the service account</b></p>
+      <label>2. Paste the folder's link <input id="link" required maxlength="500" autocomplete="off"></label>
+      <div><button>Use this folder</button></div>
+      <p id="wrong" class="problem" role="alert"></p>
+    </form>
+  </details>
+  <p id="news" class="quiet" role="status"></p>
+  <div id="files"></div>
+</section>
+<main>
+  <div id="log" role="log" aria-label="Questions and answers" tabindex="0">
+    <h1>Ask your Drive</h1>
+    <p>Answers come only from the files in this folder. The files an answer used are marked.</p>
+  </div>
+  <form id="ask">
+    <label>Your question <input id="query" required minlength="2" maxlength="500" autocomplete="off"></label>
+    <label>Search in <select id="folder"><option value="">All folders</option></select></label>
+    <button>Ask</button>
+  </form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+// File names and answers are untrusted text, so they are only ever set as textContent, never as HTML.
+function make(tag, text = '', className = '') {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  e.className = className;
+  return e;
+}
+
+function fileLink(file, text = file.file_name) {
+  const a = make(file.link?.startsWith('https://') ? 'a' : 'span', text);
+  if (a.tagName === 'A') Object.assign(a, { href: file.link, target: '_blank', rel: 'noopener' });
+  a.dataset.file = file.link;
+  return a;
+}
+
+async function call(path, options) {
+  let r;
+  try { r = await fetch(path, options); } catch { throw new Error('The app is not running. Start it again, then reload this page.'); }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof body.detail === 'string' ? body.detail : `The app answered with error ${r.status}.`);
+  return body;
+}
+
+function news(text, problem = false) {
+  $('news').textContent = text;
+  $('news').className = problem ? 'problem' : 'quiet';
+}
+
+function showDrive(drive) {
+  const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const names = list => list.length > 3 ? count(list.length, 'file') : list.join(', ');
+  const lines = [drive.files.length ? `${count(drive.files.length, 'file')} ready to search.` : 'No files yet. Sync to read your Drive folder.'];
+  for (const [key, word] of [['indexed', 'Read'], ['renamed', 'Renamed'], ['removed', 'Removed']])
+    if (drive[key]?.length) lines.push(`${word}: ${names(drive[key])}`);
+  if (drive.status === 'done' && lines.length === 1) lines.push('Nothing changed since the last sync.');
+  if (drive.status === 'failed') lines.unshift(drive.error);
+  news(lines.join('\n'), drive.status === 'failed');
+
+  $('name').textContent = drive.folder?.name ?? '';
+  if (drive.folder) $('name').href = `https://drive.google.com/drive/folders/${encodeURIComponent(drive.folder.id)}`;
+  if (drive.account) $('account').textContent = drive.account;
+
+  const folders = Map.groupBy(drive.files, f => f.folder || 'Top level');
+  $('files').replaceChildren(...[...folders].sort().flatMap(([folder, files]) => {
+    const list = make('ul');
+    for (const f of files) { const li = make('li'); li.append(fileLink(f)); list.append(li); }
+    const old = folder.toLowerCase().split('/').includes('archive');
+    return [make('h3', folder), ...(old ? [make('p', 'Old versions. Searched only when you pick this folder.', 'quiet')] : []), list];
+  }));
+  if (drive.skipped?.length) {
+    const list = make('ul');
+    for (const s of drive.skipped) { const li = make('li', s.file); li.append(make('div', s.reason, 'quiet')); list.append(li); }
+    $('files').append(make('h3', 'Skipped'), list);
+  }
+
+  const chosen = $('folder').value;
+  $('folder').replaceChildren(new Option('All folders', ''), ...drive.files.map(f => f.folder).filter((f, i, all) => f && all.indexOf(f) === i).sort().map(f => new Option(f)));
+  $('folder').value = [...$('folder').options].some(o => o.value === chosen) ? chosen : '';
+}
+
+async function watchSync() {
+  $('sync').disabled = true;
+  try {
+    let drive;
+    while ((drive = await call('/sync-drive')).status === 'running') {
+      news('Reading your Drive folder. You can still ask questions.');
+      await new Promise(done => setTimeout(done, 1000));
+    }
+    showDrive(drive);
+  } catch (e) { news(e.message, true); }
+  $('sync').disabled = false;
+}
+
+$('sync').onclick = async () => {
+  try { await call('/sync-drive', { method: 'POST' }); await watchSync(); } catch (e) { news(e.message, true); }
+};
+
+$('pick').onsubmit = async event => {
+  event.preventDefault();
+  $('wrong').textContent = '';
+  try {
+    await call('/sync-drive', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folder: $('link').value.trim() }),
+    });
+    $('link').value = '';
+    $('change').open = false;
+    await watchSync();
+  } catch (e) { $('wrong').textContent = e.message; }
+};
+
+$('ask').onsubmit = async event => {
+  event.preventDefault();
+  const query = $('query').value.trim();
+  if (query.length < 2) return;
+  $('query').value = '';
+  const item = make('article'), answer = make('p', 'Looking through your files…', 'answer');
+  item.append(make('h3', query), answer);
+  $('log').append(item);
+  item.scrollIntoView({ block: 'end' });
+  const start = performance.now();
+  try {
+    const reply = await call('/ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, folder: $('folder').value || null }),
+    });
+    answer.textContent = reply.answer.replace(/^\s*[*+-] /gm, '• ').replaceAll('**', '');
+    if (reply.citations.length) {
+      const from = make('p', 'From ');
+      reply.citations.forEach((c, i) => {
+        const a = fileLink(c, c.page ? `${c.file_name}, page ${c.page}` : c.file_name);
+        a.className = 'marked';
+        from.append(i ? ' and ' : '', a);
+      });
+      item.append(from);
+    }
+    item.append(make('p', `${((performance.now() - start) / 1000).toFixed(1)} seconds`, 'quiet'));
+    const used = new Set(reply.citations.map(c => c.link));
+    for (const a of $('files').querySelectorAll('[data-file]')) a.classList.toggle('marked', used.has(a.dataset.file));
+    $('files').querySelector('.marked')?.scrollIntoView({ block: 'nearest' });
+  } catch (e) {
+    answer.textContent = e.message;
+    answer.classList.add('problem');
+  }
+  item.scrollIntoView({ block: 'end' });
+};
+
+watchSync();
+</script>
+</body>
+</html>
