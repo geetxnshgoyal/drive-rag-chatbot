@@ -2,7 +2,9 @@
 
 Ask questions about the files in a Google Drive folder. It reads PDF, Google Docs, Word and TXT files, answers only from them, and names the files each answer came from.
 
-![The page: Drive files on the left, a question and its answer on the right, with the used file marked in both](docs/page.jpg)
+**[Watch the demo video](docs/demo.mp4)** (no sound, with captions)
+
+[![The page: Drive files on the left, a question and its answer on the right, with the used file marked in both](docs/page.jpg)](docs/demo.mp4)
 
 The page and any other program use the same API:
 
@@ -174,5 +176,6 @@ The tests use a stand-in for Google Drive and for the models, so they need no ke
 ## Known limits
 
 - The chat model is small, so it can still miss an answer or word it badly. The sources are there so you can check.
+- Google can need about a minute to show a new file to the service account. If a sync misses it, sync again.
 - There is no login, so every user sees the same files. That is why `Restricted` is left out completely. Run it on your own computer only.
 - FAISS compares each question with every chunk. Past about 50,000 chunks, or with many users, move to OpenSearch.
