@@ -173,17 +173,26 @@ async function watchSync() {
   $('sync').disabled = false;
 }
 
+async function startSync(body) {
+  $('sync').disabled = true; // react at once: Google can need a few seconds to answer
+  news('Connecting to Google Drive…');
+  try {
+    await call('/sync-drive', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  } catch (e) {
+    await watchSync(); // show the old folder again
+    throw e;
+  }
+}
+
 $('sync').onclick = async () => {
-  try { await call('/sync-drive', { method: 'POST' }); await watchSync(); } catch (e) { news(e.message, true); }
+  try { await startSync(); await watchSync(); } catch (e) { news(e.message, true); }
 };
 
 $('pick').onsubmit = async event => {
   event.preventDefault();
   $('wrong').textContent = '';
   try {
-    await call('/sync-drive', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folder: $('link').value.trim() }),
-    });
+    await startSync({ folder: $('link').value.trim() });
     $('link').value = '';
     $('change').open = false;
     await watchSync();
