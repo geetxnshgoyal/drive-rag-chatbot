@@ -2,9 +2,13 @@
 
 Ask questions about the files in a Google Drive folder. It reads PDF, Google Docs, Word and TXT files, answers only from them, and names the files each answer came from.
 
-**[Watch the demo video](docs/demo.mp4)** (no sound, with captions)
+**Demo video** (2 minutes, no sound, with captions):
 
-[![The page: Drive files on the left, a question and its answer on the right, with the used file marked in both](docs/page.jpg)](docs/demo.mp4)
+https://github.com/user-attachments/assets/f4c73642-81d4-4f58-8b87-10dec7c09e84
+
+If it does not play here, [open the video in your browser](https://cdn.jsdelivr.net/gh/geetxnshgoyal/drive-rag-chatbot@main/docs/demo.mp4).
+
+![The page: Drive files on the left, a question and its answer on the right, with the used file marked in both](docs/page.jpg)
 
 The page and any other program use the same API:
 
